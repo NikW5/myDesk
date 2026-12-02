@@ -22,41 +22,23 @@ import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
 import com.vaadin.flow.server.auth.AnonymousAllowed;
 
-@Route("Registrieren")
-@PageTitle("Registrieren")
+//@Route("Registrieren")
+//@PageTitle("Registrieren")
 @AnonymousAllowed
 public class RegistrierenView extends VerticalLayout {
 
     private final BenutzerService benutzerService;
     private final MessageSource messageSource;
+    private final TextField benutzernameFeld = new TextField();
+    private final EmailField emailFeld = new EmailField();
+    private final TextField vornameFeld = new TextField();
+    private final TextField nachnameFeld = new TextField();
+    private final PasswordField passwortFeld = new PasswordField();
+    private final PasswordField passwortBestaetigenFeld = new PasswordField();
+    private final Button registrierenButton = new Button();
+    private final Button zurueckButton = new Button();
 
-    private final TextField benutzernameFeld =
-            new TextField();
-
-    private final EmailField emailFeld =
-            new EmailField();
-
-    private final TextField vornameFeld =
-            new TextField();
-
-    private final TextField nachnameFeld =
-            new TextField();
-
-    private final PasswordField passwortFeld =
-            new PasswordField();
-
-    private final PasswordField passwortBestaetigenFeld =
-            new PasswordField();
-
-    private final Button registrierenButton =
-            new Button();
-
-    private final Button zurueckButton =
-            new Button();
-
-    public RegistrierenView(
-            BenutzerService benutzerService,
-            MessageSource messageSource) {
+    public RegistrierenView(BenutzerService benutzerService, MessageSource messageSource) {
 
         this.benutzerService = benutzerService;
         this.messageSource = messageSource;
@@ -81,46 +63,23 @@ public class RegistrierenView extends VerticalLayout {
 
     private void initialisiereFelder() {
 
-        benutzernameFeld.setLabel(
-                getText("registrieren.username")
-        );
-
-        emailFeld.setLabel(
-                getText("registrieren.email")
-        );
-
-        vornameFeld.setLabel(
-                getText("registrieren.firstname")
-        );
-
-        nachnameFeld.setLabel(
-                getText("registrieren.lastname")
-        );
-
-        passwortFeld.setLabel(
-                getText("registrieren.password")
-        );
-
-        passwortBestaetigenFeld.setLabel(
-                getText("registrieren.password.confirm")
-        );
-
+        benutzernameFeld.setLabel(getText("registrieren.username"));
+        emailFeld.setLabel(getText("registrieren.email"));
+        vornameFeld.setLabel(getText("registrieren.firstname"));
+        nachnameFeld.setLabel(getText("registrieren.lastname"));
+        passwortFeld.setLabel(getText("registrieren.password"));
+        passwortBestaetigenFeld.setLabel(getText("registrieren.password.confirm"));
         benutzernameFeld.setRequired(true);
         emailFeld.setRequired(true);
         passwortFeld.setRequired(true);
         passwortBestaetigenFeld.setRequired(true);
-
-        emailFeld.setErrorMessage(
-                getText("registrieren.email.invalid")
-        );
-
+        emailFeld.setErrorMessage(getText("registrieren.email.invalid"));
         benutzernameFeld.setWidthFull();
         emailFeld.setWidthFull();
         vornameFeld.setWidthFull();
         nachnameFeld.setWidthFull();
         passwortFeld.setWidthFull();
         passwortBestaetigenFeld.setWidthFull();
-
         benutzernameFeld.addClassName("registrieren-field");
         emailFeld.addClassName("registrieren-field");
         vornameFeld.addClassName("registrieren-field");

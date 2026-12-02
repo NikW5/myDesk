@@ -1,7 +1,10 @@
+
 package com.psyduck.myDesk.security;
 
 import com.psyduck.myDesk.persistenz.Benutzer;
+
 import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 
 import java.util.Collection;
@@ -15,13 +18,20 @@ public class MyDeskUserDetails implements UserDetails {
         this.benutzer = benutzer;
     }
 
-    public Benutzer getBenutzer() { 
+    public Benutzer getBenutzer() {
         return benutzer;
     }
 
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
-        return List.of();
+
+        String rolle = benutzer.isDemo()
+                ? "ROLE_DEMO"
+                : "ROLE_USER";
+
+        return List.of(
+                new SimpleGrantedAuthority(rolle)
+        );
     }
 
     @Override
