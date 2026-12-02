@@ -26,21 +26,13 @@ public class LoginView extends VerticalLayout {
 
         initialisiereLayout();
 
-        HorizontalLayout obereLeiste =
-                erstelleObereLeiste();
+//        HorizontalLayout obereLeiste = erstelleObereLeiste();
+        VerticalLayout loginBereich = erstelleLoginBereich();
+        Component gifBereich = erstelleGIFBereich();
 
-        VerticalLayout loginBereich =
-                erstelleLoginBereich();
-
-        Component gifBereich =
-                erstelleGIFBereich();
-
-        add(
-                obereLeiste,
-                loginBereich,
-                gifBereich
-        );
-
+//        add(obereLeiste, loginBereich, gifBereich);
+        add(loginBereich, gifBereich);
+        
         expand(loginBereich);
     }
 
@@ -53,98 +45,86 @@ public class LoginView extends VerticalLayout {
         addClassName("login-background");
     }
 
-    private HorizontalLayout erstelleObereLeiste() {
-
-        Button registrierenButton = new Button(
-                getText("login.register"),
-                event -> UI.getCurrent().navigate(
-                        RegistrierenView.class
-                )
-        );
-
-        registrierenButton.addClassName(
-                "login-register-button"
-        );
-
-        HorizontalLayout obereLeiste =
-                new HorizontalLayout(
-                        registrierenButton
-                );
-
-        obereLeiste.setWidthFull();
-
-        obereLeiste.setPadding(false);
-
-        obereLeiste.setJustifyContentMode(
-                FlexComponent.JustifyContentMode.END
-        );
-
-        obereLeiste.addClassName(
-                "login-header"
-        );
-
-        return obereLeiste;
-    }
+//    private HorizontalLayout erstelleObereLeiste() {
+//
+//        Button registrierenButton = new Button(
+//                getText("login.register"),
+//                event -> UI.getCurrent().navigate(
+//                        RegistrierenView.class
+//                )
+//        );
+//
+//        registrierenButton.addClassName("login-register-button");
+//
+//        HorizontalLayout obereLeiste = new HorizontalLayout(registrierenButton);
+//
+//        obereLeiste.setWidthFull();
+//        obereLeiste.setPadding(false);
+//        obereLeiste.setJustifyContentMode(FlexComponent.JustifyContentMode.END);
+//        obereLeiste.addClassName("login-header");
+//
+//        return obereLeiste;
+//    }
 
     private VerticalLayout erstelleLoginBereich() {
 
-        VerticalLayout loginBereich =
-                new VerticalLayout();
+        VerticalLayout loginBereich = new VerticalLayout();
 
         loginBereich.setWidthFull();
-
-        loginBereich.setAlignItems(
-                FlexComponent.Alignment.CENTER
-        );
-
-        loginBereich.setJustifyContentMode(
-                FlexComponent.JustifyContentMode.CENTER
-        );
-
-        loginBereich.add(
-                erstelleLoginContainer()
-        );
-
-        loginBereich.addClassName(
-                "login-content"
-        );
+        loginBereich.setAlignItems(FlexComponent.Alignment.CENTER);
+        loginBereich.setJustifyContentMode(FlexComponent.JustifyContentMode.CENTER);
+        loginBereich.add(erstelleLoginContainer());
+        loginBereich.addClassName("login-content");
 
         return loginBereich;
     }
 
     private Component erstelleLoginContainer() {
 
-        VerticalLayout loginContainer =
-                new VerticalLayout();
+        VerticalLayout loginContainer = new VerticalLayout();
 
         loginContainer.setWidth("400px");
         loginContainer.setMaxWidth("95vw");
-
-        loginContainer.setAlignItems(
-                FlexComponent.Alignment.CENTER
-        );
-
+        loginContainer.setAlignItems(FlexComponent.Alignment.CENTER);
         loginContainer.setSpacing(true);
         loginContainer.setPadding(true);
+        loginContainer.addClassName("login-container");
 
-        loginContainer.addClassName(
-                "login-container"
-        );
-
-        LoginForm loginForm =
-                new LoginForm();
+        LoginForm loginForm = new LoginForm();
 
         loginForm.setAction("login");
+        loginForm.addClassName("login-form");
 
-        loginForm.addClassName(
-                "login-form"
+        Button gastButton = new Button(
+                getText("login.guest"),
+                event -> starteGastLogin()
         );
 
-        loginContainer.add(
-                loginForm
-        );
+        gastButton.setWidthFull();
+        gastButton.addClassName("login-guest-button");
+        loginContainer.add(loginForm, gastButton);
 
         return loginContainer;
+    }
+
+    private void starteGastLogin() {
+
+        UI.getCurrent()
+                .getPage()
+                .executeJs(
+                        "fetch('/guest-login', {" +
+                        "method: 'POST'," +
+                        "credentials: 'same-origin'" +
+                        "}).then(response => {" +
+                        "if (response.ok) {" +
+                        "window.location.href = '/todo';" +
+                        "} else {" +
+                        "alert('Gastanmeldung fehlgeschlagen.');" +
+                        "}" +
+                        "}).catch(() => {" +
+                        "alert('Verbindungsfehler beim Gast-Login.');" +
+                        "});"
+                );
     }
 
     private Component erstelleGIFBereich() {
@@ -156,9 +136,7 @@ public class LoginView extends VerticalLayout {
 
         gif.setWidth("220px");
 
-        gif.addClassName(
-                "login-gif"
-        );
+        gif.addClassName("login-gif");
 
         return gif;
     }

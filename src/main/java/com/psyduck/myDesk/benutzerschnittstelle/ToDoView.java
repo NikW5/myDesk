@@ -2,12 +2,16 @@
 package com.psyduck.myDesk.benutzerschnittstelle;
 
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.util.Locale;
 
 import org.springframework.context.MessageSource;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import com.psyduck.myDesk.benutzerschnittstelle.layout.MainLayout;
 import com.psyduck.myDesk.persistenz.Benutzer;
+import com.psyduck.myDesk.persistenz.GastToDoService;
 import com.psyduck.myDesk.persistenz.ToDo;
 import com.psyduck.myDesk.persistenz.ToDoRepository;
 import com.psyduck.myDesk.security.AktuellerBenutzerService;
@@ -25,7 +29,6 @@ import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.router.Route;
-
 import jakarta.annotation.security.PermitAll;
 
 @StyleSheet("styles.css")
@@ -35,6 +38,7 @@ public class ToDoView extends VerticalLayout {
 
     private final ToDoRepository toDoRepository;
     private final AktuellerBenutzerService aktuellerBenutzerService;
+    private final GastToDoService gastToDoService;
     private final MessageSource messageSource;
 
     private final VerticalLayout aufgabenListe =
@@ -43,10 +47,12 @@ public class ToDoView extends VerticalLayout {
     public ToDoView(
             ToDoRepository toDoRepository,
             AktuellerBenutzerService aktuellerBenutzerService,
+            GastToDoService gastToDoService,
             MessageSource messageSource) {
 
         this.toDoRepository = toDoRepository;
         this.aktuellerBenutzerService = aktuellerBenutzerService;
+        this.gastToDoService = gastToDoService;
         this.messageSource = messageSource;
 
         setSizeFull();
@@ -61,16 +67,10 @@ public class ToDoView extends VerticalLayout {
         content.setSpacing(true);
         content.addClassName("todo-content");
 
-        H2 titel = new H2(
-                getText("todo.heading")
-        );
-
+        H2 titel = new H2(getText("todo.heading"));
         titel.addClassName("todo-title");
 
-        Span untertitel = new Span(
-                getText("todo.subtitle")
-        );
-
+        Span untertitel = new Span(getText("todo.subtitle"));
         untertitel.addClassName("todo-subtitle");
 
         VerticalLayout kopfbereich =
@@ -98,7 +98,6 @@ public class ToDoView extends VerticalLayout {
 
         toolbar.setWidthFull();
         toolbar.setPadding(false);
-
         toolbar.setJustifyContentMode(
                 FlexComponent.JustifyContentMode.END
         );
@@ -117,12 +116,7 @@ public class ToDoView extends VerticalLayout {
         aufgabenPanel.setSpacing(false);
         aufgabenPanel.addClassName("todo-task-panel");
 
-        content.add(
-                kopfbereich,
-                toolbar,
-                aufgabenPanel
-        );
-
+        content.add(kopfbereich, toolbar, aufgabenPanel);
         content.expand(aufgabenPanel);
 
         add(content);
@@ -130,8 +124,35 @@ public class ToDoView extends VerticalLayout {
         aktualisiereListe();
     }
 
-    private String getText(String schluessel) {
+    private boolean istGast() {
+        Authentication authentication =
+                SecurityContextHolder.getContext().getAuthentication();
 
+        return authentication != null
+                && authentication.isAuthenticated()
+                && authentication.getAuthorities().stream()
+                .anyMatch(a -> a.getAuthority().equals("ROLE_GUEST"));
+    }
+
+    private Benutzer aktuellerBenutzer() {
+        return aktuellerBenutzerService.getAktuellerBenutzer();
+    }
+
+    private boolean darfAufgabeBearbeiten(ToDo aufgabe) {
+
+        if (istGast()) {
+            return gastToDoService.getAufgaben().contains(aufgabe);
+        }
+
+        Benutzer benutzer = aktuellerBenutzer();
+
+        return benutzer != null
+                && aufgabe.getBenutzer() != null
+                && aufgabe.getBenutzer().getId()
+                        .equals(benutzer.getId());
+    }
+
+    private String getText(String schluessel) {
         return messageSource.getMessage(
                 schluessel,
                 null,
@@ -184,28 +205,32 @@ public class ToDoView extends VerticalLayout {
                 VaadinIcon.PLUS.create(),
                 event -> {
 
-                    String text = eingabe.getValue().trim();
+                    String text = eingabe.getValue();
 
-                    Benutzer benutzer =
-                            aktuellerBenutzerService
-                                    .getAktuellerBenutzer();
-
-                    if (text.isEmpty() || benutzer == null) {
+                    if (text == null || text.isBlank()) {
                         return;
                     }
 
-                    ToDo aufgabe = new ToDo(text);
+                    ToDo aufgabe = new ToDo(text.trim());
 
                     aufgabe.setFaelligAm(
                             faelligkeitsdatum.getValue()
                     );
 
-                    aufgabe.setBenutzer(benutzer);
+                    if (istGast()) {
+                        gastToDoService.hinzufuegen(aufgabe);
+                    } else {
+                        Benutzer benutzer = aktuellerBenutzer();
 
-                    toDoRepository.save(aufgabe);
+                        if (benutzer == null) {
+                            return;
+                        }
+
+                        aufgabe.setBenutzer(benutzer);
+                        toDoRepository.save(aufgabe);
+                    }
 
                     aktualisiereListe();
-
                     dialog.close();
                 }
         );
@@ -215,13 +240,9 @@ public class ToDoView extends VerticalLayout {
         );
 
         HorizontalLayout buttons =
-                new HorizontalLayout(
-                        hinzufuegen,
-                        abbrechen
-                );
+                new HorizontalLayout(hinzufuegen, abbrechen);
 
         buttons.setWidthFull();
-
         buttons.setJustifyContentMode(
                 FlexComponent.JustifyContentMode.END
         );
@@ -244,6 +265,10 @@ public class ToDoView extends VerticalLayout {
 
     private void zeigeBearbeitenDialog(ToDo aufgabe) {
 
+        if (!darfAufgabeBearbeiten(aufgabe)) {
+            return;
+        }
+
         Dialog dialog = new Dialog();
 
         H2 titel = new H2(
@@ -265,11 +290,7 @@ public class ToDoView extends VerticalLayout {
         );
 
         faelligkeitsdatum.setLocale(Locale.GERMAN);
-
-        faelligkeitsdatum.setValue(
-                aufgabe.getFaelligAm()
-        );
-
+        faelligkeitsdatum.setValue(aufgabe.getFaelligAm());
         faelligkeitsdatum.setWidthFull();
 
         Button abbrechen = new Button(
@@ -282,22 +303,27 @@ public class ToDoView extends VerticalLayout {
                 VaadinIcon.CHECK.create(),
                 event -> {
 
-                    String text = eingabe.getValue().trim();
-
-                    if (text.isEmpty()) {
+                    if (!darfAufgabeBearbeiten(aufgabe)) {
+                        dialog.close();
                         return;
                     }
 
-                    aufgabe.setText(text);
+                    String text = eingabe.getValue();
 
+                    if (text == null || text.isBlank()) {
+                        return;
+                    }
+
+                    aufgabe.setText(text.trim());
                     aufgabe.setFaelligAm(
                             faelligkeitsdatum.getValue()
                     );
 
-                    toDoRepository.save(aufgabe);
+                    if (!istGast()) {
+                        toDoRepository.save(aufgabe);
+                    }
 
                     aktualisiereListe();
-
                     dialog.close();
                 }
         );
@@ -307,13 +333,9 @@ public class ToDoView extends VerticalLayout {
         );
 
         HorizontalLayout buttons =
-                new HorizontalLayout(
-                        speichern,
-                        abbrechen
-                );
+                new HorizontalLayout(speichern, abbrechen);
 
         buttons.setWidthFull();
-
         buttons.setJustifyContentMode(
                 FlexComponent.JustifyContentMode.END
         );
@@ -334,37 +356,50 @@ public class ToDoView extends VerticalLayout {
         dialog.open();
     }
 
-
     private void loescheAufgabe(ToDo aufgabe) {
 
-        toDoRepository.delete(aufgabe);
+        if (!darfAufgabeBearbeiten(aufgabe)) {
+            return;
+        }
+
+        if (istGast()) {
+            gastToDoService.loeschen(aufgabe);
+        } else {
+            toDoRepository.delete(aufgabe);
+        }
 
         aktualisiereListe();
+    }
+
+    private List<ToDo> getAufgaben() {
+
+        if (istGast()) {
+            return gastToDoService.getAufgaben();
+        }
+
+        Benutzer benutzer = aktuellerBenutzer();
+
+        if (benutzer == null) {
+            return List.of();
+        }
+
+        return toDoRepository.findByBenutzer(benutzer);
     }
 
     private void aktualisiereListe() {
 
         aufgabenListe.removeAll();
 
-        Benutzer benutzer =
-                aktuellerBenutzerService.getAktuellerBenutzer();
-
-        if (benutzer == null) {
-            return;
-        }
+        List<ToDo> aufgaben = getAufgaben();
 
         DateTimeFormatter format =
                 DateTimeFormatter.ofPattern("dd.MM.yyyy");
-
-        var aufgaben =
-                toDoRepository.findByBenutzer(benutzer);
 
         if (aufgaben.isEmpty()) {
 
             VerticalLayout leer = new VerticalLayout();
 
             leer.setWidthFull();
-
             leer.setAlignItems(
                     FlexComponent.Alignment.CENTER
             );
@@ -394,7 +429,6 @@ public class ToDoView extends VerticalLayout {
             hinweis.addClassName("todo-empty-subtitle");
 
             leer.add(icon, text, hinweis);
-
             aufgabenListe.add(leer);
 
             return;
@@ -406,7 +440,6 @@ public class ToDoView extends VerticalLayout {
                     new Checkbox(aufgabe.getText());
 
             checkbox.setValue(aufgabe.isErledigt());
-
             checkbox.addClassName("todo-checkbox");
 
             aktualisiereErledigtDarstellung(
@@ -416,9 +449,16 @@ public class ToDoView extends VerticalLayout {
 
             checkbox.addValueChangeListener(event -> {
 
+                if (!darfAufgabeBearbeiten(aufgabe)) {
+                    aktualisiereListe();
+                    return;
+                }
+
                 aufgabe.setErledigt(event.getValue());
 
-                toDoRepository.save(aufgabe);
+                if (!istGast()) {
+                    toDoRepository.save(aufgabe);
+                }
 
                 aktualisiereErledigtDarstellung(
                         checkbox,
@@ -434,10 +474,7 @@ public class ToDoView extends VerticalLayout {
                             )
                             : getText("todo.no_due_date");
 
-            Span faelligkeit = new Span(
-                    faelligkeitsText
-            );
-
+            Span faelligkeit = new Span(faelligkeitsText);
             faelligkeit.addClassName("todo-due-date");
 
             Button bearbeiten = new Button(
@@ -446,7 +483,6 @@ public class ToDoView extends VerticalLayout {
             );
 
             bearbeiten.addClassName("todo-icon-button");
-
             bearbeiten.setTooltipText(
                     getText("todo.tooltip.edit")
             );
@@ -457,27 +493,19 @@ public class ToDoView extends VerticalLayout {
             );
 
             loeschen.addClassName("todo-icon-button");
-
             loeschen.setTooltipText(
                     getText("todo.tooltip.delete")
             );
 
             HorizontalLayout buttons =
-                    new HorizontalLayout(
-                            bearbeiten,
-                            loeschen
-                    );
+                    new HorizontalLayout(bearbeiten, loeschen);
 
             buttons.setSpacing(true);
 
             HorizontalLayout verwaltung =
-                    new HorizontalLayout(
-                            faelligkeit,
-                            buttons
-                    );
+                    new HorizontalLayout(faelligkeit, buttons);
 
             verwaltung.setWidthFull();
-
             verwaltung.setAlignItems(
                     FlexComponent.Alignment.CENTER
             );
@@ -487,15 +515,11 @@ public class ToDoView extends VerticalLayout {
             );
 
             VerticalLayout aufgabenBlock =
-                    new VerticalLayout(
-                            checkbox,
-                            verwaltung
-                    );
+                    new VerticalLayout(checkbox, verwaltung);
 
             aufgabenBlock.setPadding(true);
             aufgabenBlock.setSpacing(true);
             aufgabenBlock.setWidthFull();
-
             aufgabenBlock.addClassName("todo-task");
 
             if (aufgabe.isErledigt()) {
@@ -513,13 +537,10 @@ public class ToDoView extends VerticalLayout {
             boolean erledigt) {
 
         if (erledigt) {
-
             checkbox.addClassName(
                     "todo-checkbox-completed"
             );
-
         } else {
-
             checkbox.removeClassName(
                     "todo-checkbox-completed"
             );
