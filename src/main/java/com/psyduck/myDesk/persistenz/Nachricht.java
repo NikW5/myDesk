@@ -21,6 +21,10 @@ public class Nachricht {
     @JoinColumn(name = "empfaenger_id")
     private Benutzer empfaenger;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "demo_session_id")
+    private DemoSession demoSession;
+
     @OneToMany(
         mappedBy = "nachricht",
         cascade = CascadeType.ALL,
@@ -71,6 +75,14 @@ public class Nachricht {
         return empfaenger;
     }
 
+    public DemoSession getDemoSession() {
+        return demoSession;
+    }
+
+    public void setDemoSession(DemoSession demoSession) {
+        this.demoSession = demoSession;
+    }
+
     public String getTitel() {
         return titel;
     }
@@ -92,7 +104,7 @@ public class Nachricht {
     }
 
     public String getBenutzer() {
-        return absender.getName();
+        return absender != null ? absender.getName() : "Mein Demo-Postfach";
     }
 
     public String getVorschau() {

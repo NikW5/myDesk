@@ -346,7 +346,7 @@ public class PostfachView extends VerticalLayout {
 
         von.setWidthFull();
         von.setReadOnly(true);
-        von.setValue(nachricht.getAbsender().getName());
+        von.setValue(nameAbsender(nachricht));
         von.addClassName("postfach-detail-field");
 
         TextArea inhalt = new TextArea(
@@ -447,16 +447,19 @@ public class PostfachView extends VerticalLayout {
         );
 
         DownloadHandler downloadHandler =
-                DownloadHandler.fromInputStream(
-                        event -> new DownloadResponse(
-                                new ByteArrayInputStream(
-                                        anhang.getInhalt()
-                                ),
-                                anhang.getDateiname(),
-                                anhang.getDateityp(),
-                                anhang.getInhalt().length
-                        )
-                );
+                DownloadHandler.fromInputStream(event -> {
+                    Anhang sichererAnhang =
+                            nachrichtService.getAnhangFuerAktuellenBenutzer(
+                                    anhang.getId()
+                            );
+                    byte[] daten = sichererAnhang.getInhalt();
+                    return new DownloadResponse(
+                            new ByteArrayInputStream(daten),
+                            sichererAnhang.getDateiname(),
+                            sichererAnhang.getDateityp(),
+                            daten.length
+                    );
+                });
 
         Anchor download = new Anchor(
                 downloadHandler,
@@ -499,25 +502,18 @@ public class PostfachView extends VerticalLayout {
         Benutzer benutzer =
                 aktuellerBenutzerService.getAktuellerBenutzer();
 
-        if (benutzer == null) {
-            return List.of();
-        }
-
         List<Nachricht> nachrichten;
 
-        if (gesendeteNachrichtenAnzeigen) {
-
-            nachrichten =
-                    nachrichtService.getGesendeteNachrichten(
-                            benutzer
-                    );
-
+        if (aktuellerBenutzerService.istGast()) {
+            // Das persönliche Demo-Postfach zeigt dieselben Nachrichten
+            // im Posteingang und unter „Gesendet“.
+            nachrichten = nachrichtService.getDemoNachrichten();
+        } else if (benutzer == null) {
+            return List.of();
+        } else if (gesendeteNachrichtenAnzeigen) {
+            nachrichten = nachrichtService.getGesendeteNachrichten(benutzer);
         } else {
-
-            nachrichten =
-                    nachrichtService.getNachrichten(
-                            benutzer
-                    );
+            nachrichten = nachrichtService.getNachrichten(benutzer);
         }
 
         return nachrichten.stream()
@@ -535,15 +531,15 @@ public class PostfachView extends VerticalLayout {
         Benutzer benutzer =
                 aktuellerBenutzerService.getAktuellerBenutzer();
 
-        if (benutzer == null) {
+        long anzahl;
+        if (aktuellerBenutzerService.istGast()) {
+            anzahl = nachrichtService.getAnzahlUngeleseneDemoNachrichten();
+        } else if (benutzer != null) {
+            anzahl = nachrichtService.getAnzahlUngeleseneNachrichten(benutzer);
+        } else {
             neueNachrichtHinweis.setVisible(false);
             return;
         }
-
-        long anzahl =
-                nachrichtService.getAnzahlUngeleseneNachrichten(
-                        benutzer
-                );
 
         boolean anzeigen =
                 anzahl > 0 && !gesendeteNachrichtenAnzeigen;
@@ -574,27 +570,17 @@ public class PostfachView extends VerticalLayout {
 
         if (gesendeteNachrichtenAnzeigen) {
 
-            grid.addColumn(
-                    nachricht ->
-                            nachricht.getEmpfaenger().getName()
-            )
-            .setHeader(
-                    getText("postfach.grid.recipient")
-            )
+            grid.addColumn(this::nameEmpfaenger)
+            .setHeader(getText("postfach.grid.recipient"))
             .setSortable(true)
-            .setComparator(
-                    nachricht ->
-                            nachricht.getEmpfaenger().getName()
-            )
+            .setComparator(this::nameEmpfaenger)
             .setFlexGrow(1);
 
         } else {
 
             grid.addComponentColumn(nachricht -> {
 
-                Span absender = new Span(
-                        nachricht.getAbsender().getName()
-                );
+                Span absender = new Span(nameAbsender(nachricht));
 
                 if (!nachricht.isGelesen()) {
 
@@ -630,10 +616,7 @@ public class PostfachView extends VerticalLayout {
                     getText("postfach.grid.sender")
             )
             .setSortable(true)
-            .setComparator(
-                    nachricht ->
-                            nachricht.getAbsender().getName()
-            )
+            .setComparator(this::nameAbsender)
             .setFlexGrow(1);
         }
 
@@ -698,6 +681,18 @@ public class PostfachView extends VerticalLayout {
         return grid;
     }
 
+
+    private String nameAbsender(Nachricht nachricht) {
+        return nachricht.getAbsender() != null
+                ? nachricht.getAbsender().getName()
+                : "Mein Demo-Postfach";
+    }
+
+    private String nameEmpfaenger(Nachricht nachricht) {
+        return nachricht.getEmpfaenger() != null
+                ? nachricht.getEmpfaenger().getName()
+                : "Mein Demo-Postfach";
+    }
 
     private HorizontalLayout formatiereDatumUndUhrzeit(
             LocalDateTime datum) {
