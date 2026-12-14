@@ -3,12 +3,23 @@ package com.psyduck.myDesk.security;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.UUID;
 
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 
 public class GastUserDetails implements UserDetails {
+
+    private final UUID demoSessionId;
+
+    public GastUserDetails(UUID demoSessionId) {
+        this.demoSessionId = demoSessionId;
+    }
+
+    public UUID getDemoSessionId() {
+        return demoSessionId;
+    }
 
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
@@ -24,7 +35,7 @@ public class GastUserDetails implements UserDetails {
 
     @Override
     public String getUsername() {
-        return "guest";
+        return "guest-" + demoSessionId;
     }
 
     @Override

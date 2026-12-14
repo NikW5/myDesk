@@ -9,6 +9,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.FetchType;
 
 @Entity
 @Table(name = "todo")
@@ -25,6 +26,10 @@ public class ToDo {
     @ManyToOne
     @JoinColumn(name = "benutzer_id")
     private Benutzer benutzer;
+    
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "demo_session_id")
+    private DemoSession demoSession;
 
     protected ToDo() {
     }
@@ -69,5 +74,13 @@ public class ToDo {
 
     public void setBenutzer(Benutzer benutzer) {
         this.benutzer = benutzer;
+    }
+    
+    public DemoSession getDemoSession() {
+        return demoSession;
+    }
+
+    public void setDemoSession(DemoSession demoSession) {
+        this.demoSession = demoSession;
     }
 }

@@ -141,7 +141,7 @@ public class ToDoView extends VerticalLayout {
     private boolean darfAufgabeBearbeiten(ToDo aufgabe) {
 
         if (istGast()) {
-            return gastToDoService.getAufgaben().contains(aufgabe);
+            return gastToDoService.istEigeneAufgabe(aufgabe);
         }
 
         Benutzer benutzer = aktuellerBenutzer();
@@ -319,7 +319,9 @@ public class ToDoView extends VerticalLayout {
                             faelligkeitsdatum.getValue()
                     );
 
-                    if (!istGast()) {
+                    if (istGast()) {
+                        gastToDoService.speichern(aufgabe);
+                    } else {
                         toDoRepository.save(aufgabe);
                     }
 
@@ -456,7 +458,9 @@ public class ToDoView extends VerticalLayout {
 
                 aufgabe.setErledigt(event.getValue());
 
-                if (!istGast()) {
+                if (istGast()) {
+                    gastToDoService.speichern(aufgabe);
+                } else {
                     toDoRepository.save(aufgabe);
                 }
 

@@ -40,6 +40,7 @@ import com.vaadin.flow.router.Route;
 import com.vaadin.flow.server.streams.UploadHandler;
 
 import org.springframework.context.MessageSource;
+import org.springframework.security.access.AccessDeniedException;
 
 import jakarta.annotation.security.PermitAll;
 
@@ -50,19 +51,10 @@ public class NachrichtSendenView extends VerticalLayout
         implements BeforeEnterObserver {
 
     private final List<Anhang> anhaenge = new ArrayList<>();
-
-    private final VerticalLayout anhangListe =
-            new VerticalLayout();
-
-    private final ComboBox<Benutzer> empfaenger =
-            new ComboBox<>();
-
-    private final TextField betreff =
-            new TextField();
-
-    private final TextArea nachricht =
-            new TextArea();
-
+    private final VerticalLayout anhangListe = new VerticalLayout();
+    private final ComboBox<Benutzer> empfaenger = new ComboBox<>();
+    private final TextField betreff = new TextField();
+    private final TextArea nachricht = new TextArea();
     private final BenutzerService benutzerService;
     private final NachrichtService nachrichtService;
     private final AnhangRepository anhangRepository;
@@ -186,15 +178,16 @@ public class NachrichtSendenView extends VerticalLayout
                     Integer.valueOf(antwortAuf);
 
             Nachricht original =
-                    nachrichtService.getNachricht(nachrichtId);
+                    nachrichtService.getEigeneNachricht(nachrichtId);
 
             if (original == null) {
                 return;
             }
 
-            empfaenger.setValue(
-                    original.getAbsender()
-            );
+            if (!aktuellerBenutzerService.istGast()
+                    && original.getAbsender() != null) {
+                empfaenger.setValue(original.getAbsender());
+            }
 
             String originalTitel = original.getTitel();
 
@@ -211,15 +204,17 @@ public class NachrichtSendenView extends VerticalLayout
 
             String zitierterInhalt = getText(
                     "nachricht.reply.content",
-                    original.getAbsender().getName(),
+                    original.getAbsender() != null
+                            ? original.getAbsender().getName()
+                            : "Mein Demo-Postfach",
                     original.getTitel(),
                     original.getInhalt()
             );
 
             nachricht.setValue(zitierterInhalt);
 
-        } catch (NumberFormatException ignored) {
-            // Ungültige Nachrichten-ID wird ignoriert.
+        } catch (NumberFormatException | AccessDeniedException ignored) {
+            // Ungültige oder fremde Nachrichten-ID wird ignoriert.
         }
     }
 
@@ -276,6 +271,10 @@ public class NachrichtSendenView extends VerticalLayout
         empfaenger.setWidthFull();
         empfaenger.addClassName("nachricht-field");
 
+        Span demoEmpfaenger = new Span("Empfänger: Mein Demo-Postfach");
+        demoEmpfaenger.setVisible(aktuellerBenutzerService.istGast());
+        empfaenger.setVisible(!aktuellerBenutzerService.istGast());
+
         betreff.setLabel(
                 getText("nachricht.field.subject")
         );
@@ -291,11 +290,11 @@ public class NachrichtSendenView extends VerticalLayout
         nachricht.setHeight("250px");
         nachricht.addClassName("nachricht-message");
 
-        layout.add(
-                empfaenger,
-                betreff,
-                nachricht
-        );
+        if (aktuellerBenutzerService.istGast()) {
+            layout.add(demoEmpfaenger, betreff, nachricht);
+        } else {
+            layout.add(empfaenger, betreff, nachricht);
+        }
 
         return layout;
     }
@@ -470,53 +469,36 @@ public class NachrichtSendenView extends VerticalLayout
 
     private void sendeNachricht() {
 
-        Benutzer absender =
-                aktuellerBenutzerService.getAktuellerBenutzer();
+        boolean gast = aktuellerBenutzerService.istGast();
+        Benutzer absender = aktuellerBenutzerService.getAktuellerBenutzer();
+        Benutzer empfaengerBenutzer = empfaenger.getValue();
 
-        Benutzer empfaengerBenutzer =
-                empfaenger.getValue();
-
-        if (absender == null) {
-
+        if (!gast && absender == null) {
             Notification.show(
                     getText("nachricht.error.not_logged_in"),
                     3000,
                     Notification.Position.MIDDLE
             );
-
             return;
         }
 
-        if (empfaengerBenutzer == null) {
-
+        if (!gast && empfaengerBenutzer == null) {
             empfaenger.setInvalid(true);
-
             empfaenger.setErrorMessage(
                     getText("nachricht.validation.recipient")
             );
-
             return;
         }
 
-        if (betreff.getValue().trim().isEmpty()) {
-
+        if (betreff.getValue() == null || betreff.getValue().trim().isEmpty()) {
             betreff.setInvalid(true);
-
-            betreff.setErrorMessage(
-                    getText("nachricht.validation.subject")
-            );
-
+            betreff.setErrorMessage(getText("nachricht.validation.subject"));
             return;
         }
 
-        if (nachricht.getValue().trim().isEmpty()) {
-
+        if (nachricht.getValue() == null || nachricht.getValue().trim().isEmpty()) {
             nachricht.setInvalid(true);
-
-            nachricht.setErrorMessage(
-                    getText("nachricht.validation.message")
-            );
-
+            nachricht.setErrorMessage(getText("nachricht.validation.message"));
             return;
         }
 
@@ -525,33 +507,34 @@ public class NachrichtSendenView extends VerticalLayout
         nachricht.setInvalid(false);
 
         try {
-
-            Nachricht gespeicherteNachricht =
-                    nachrichtService.speichern(
-                            absender,
-                            empfaengerBenutzer,
-                            betreff.getValue().trim(),
-                            nachricht.getValue()
-                    );
-
-            for (Anhang anhang : anhaenge) {
-
-                anhang.setNachricht(
-                        gespeicherteNachricht
+            if (gast) {
+                // Nachricht und Anhänge werden in einer Transaktion gespeichert.
+                nachrichtService.speichernDemo(
+                        betreff.getValue().trim(),
+                        nachricht.getValue(),
+                        anhaenge
                 );
+            } else {
+                Nachricht gespeicherteNachricht =
+                        nachrichtService.speichern(
+                                absender,
+                                empfaengerBenutzer,
+                                betreff.getValue().trim(),
+                                nachricht.getValue()
+                        );
 
-                anhangRepository.save(anhang);
+                for (Anhang anhang : anhaenge) {
+                    anhang.setNachricht(gespeicherteNachricht);
+                    anhangRepository.save(anhang);
+                }
             }
 
-            Notification successNotification =
-                    createSubmitSuccess();
-
+            Notification successNotification = createSubmitSuccess();
             successNotification.open();
 
             betreff.clear();
             nachricht.clear();
             empfaenger.clear();
-
             anhaenge.clear();
             anhangListe.removeAll();
 
@@ -560,12 +543,8 @@ public class NachrichtSendenView extends VerticalLayout
             );
 
         } catch (Exception e) {
-
-            Notification errorNotification =
-                    createReportError();
-
+            Notification errorNotification = createReportError();
             errorNotification.open();
-
             e.printStackTrace();
         }
     }

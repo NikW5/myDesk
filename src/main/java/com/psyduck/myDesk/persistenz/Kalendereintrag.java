@@ -25,9 +25,13 @@ public class Kalendereintrag {
 
     private LocalTime endzeit;
 
-    @ManyToOne(optional = false)
-    @JoinColumn(name = "benutzer_id", nullable = false)
+    @ManyToOne
+    @JoinColumn(name = "benutzer_id")
     private Benutzer benutzer;
+
+    @ManyToOne
+    @JoinColumn(name = "demo_session_id")
+    private DemoSession demoSession;
 
     protected Kalendereintrag() {
     }
@@ -87,5 +91,13 @@ public class Kalendereintrag {
 
     public void setBenutzer(Benutzer benutzer) {
         this.benutzer = benutzer;
+    }
+    
+    public DemoSession getDemoSession() {
+        return demoSession;
+    }
+
+    public void setDemoSession(DemoSession demoSession) {
+        this.demoSession = demoSession;
     }
 }
